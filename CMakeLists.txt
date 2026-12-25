@@ -4,13 +4,13 @@ project(BananaAssist LANGUAGES C CXX)
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
-# Подключаем локальные папки libs/imgui и libs/dobby
 set(IMGUI_DIR ${CMAKE_CURRENT_SOURCE_DIR}/libs/imgui)
 set(DOBBY_DIR ${CMAKE_CURRENT_SOURCE_DIR}/libs/dobby)
 
 set(DOBBY_GENERATE_SHARED OFF CACHE BOOL "" FORCE)
 set(DOBBY_BUILD_EXAMPLE OFF CACHE BOOL "" FORCE)
 set(DOBBY_BUILD_TEST OFF CACHE BOOL "" FORCE)
+set(DOBBY_BUILD_CLOSURE_TRAMPOLINE OFF CACHE BOOL "" FORCE)
 add_subdirectory(${DOBBY_DIR} dobby_build)
 
 add_library(assist SHARED
