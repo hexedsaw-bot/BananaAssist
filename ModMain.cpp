@@ -9,7 +9,7 @@
 #include <cstring>
 #include <vector>
 
-#include "dobby.h"
+#include "And64InlineHook.hpp"
 #include "imgui.h"
 #include "imgui_impl_android.h"
 #include "imgui_impl_opengl3.h"
@@ -53,7 +53,6 @@ namespace BananaOffsets {
 // =========================================================================
 static uintptr_t g_LibGBase = 0;
 static bool g_ImGuiInitialized = false;
-static bool g_MenuOpen = true;
 
 struct ModConfig {
     bool enabled = true;
@@ -123,13 +122,12 @@ void Hook_ClientInputUpdate(void* retBuf, float dt, uintptr_t inputMgr) {
                             if (!obj || obj == localPlayer) continue;
 
                             int team = *reinterpret_cast<int*>(obj + BananaOffsets::Obj_TeamIndex);
-                            if (team == myTeam) continue; // Свои снаряды игнорируем
+                            if (team == myTeam) continue;
 
                             uintptr_t vtable = *reinterpret_cast<uintptr_t*>(obj);
                             auto fnType = *reinterpret_cast<GetObjectType_t*>(vtable + BananaOffsets::VTable_GetObjectType);
                             int objType = fnType(obj);
 
-                            // Тип 2 = Снаряд, Тип 3 = Область поражения
                             if ((objType == 2 && g_Cfg.dodgeProjectiles) ||
                                 (objType == 3 && g_Cfg.dodgeAreaEffects)) {
 
@@ -167,13 +165,12 @@ void Hook_ClientInputUpdate(void* retBuf, float dt, uintptr_t inputMgr) {
 
                         Vec2 dodgeDir = g_DodgeEngine.ComputeBestDodge(
                             {static_cast<float>(myX), static_cast<float>(myY)},
-                            75.0f, // Хитбокс бойца
+                            75.0f,
                             threats,
                             mapAdapter,
                             g_Cfg.safetyMargin
                         );
 
-                        // Если обнаружена угроза — подменяем вектор движения в очереди ClientInput
                         if (std::abs(dodgeDir.x) > 0.01f || std::abs(dodgeDir.y) > 0.01f) {
                             uintptr_t inputQueue = *reinterpret_cast<uintptr_t*>(inputMgr + 0x20);
                             if (inputQueue != 0) {
@@ -183,27 +180,103 @@ void Hook_ClientInputUpdate(void* retBuf, float dt, uintptr_t inputMgr) {
                                     uintptr_t inp = qItems[j];
                                     if (!inp) continue;
                                     int type = *reinterpret_cast<int*>(inp + BananaOffsets::Input_Type);
-                                    if (type == 0) { // Движение левым стиком
+                                    if (type == 0) {
                                         *reinterpret_cast<int*>(inp + BananaOffsets::Input_X) = static_cast<int>(dodgeDir.x * 1000.0f);
                                         *reinterpret_cast<int*>(inp + BananaOffsets::Input_Y) = static_cast<int>(dodgeDir.y * 1000.0f);
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    Orig_ClientInputUpdate(retBuf, dt, inputMgr);
+}
+
+// =========================================================================
+// ХУК КАСАНИЙ ЭКРАНА И ОТРИСОВКИ МЕНЮ DEAR IMGUI (eglSwapBuffers)
+// =========================================================================
+using eglSwapBuffers_t = EGLBoolean (*)(EGLDisplay dpy, EGLSurface surface);
+eglSwapBuffers_t Orig_eglSwapBuffers = nullptr;
+using AInputQueue_getEvent_t = int32_t ()(AInputQueue queue, AInputEvent** outEvent);
+AInputQueue_getEvent_t Orig_AInputQueue_getEvent = nullptr;
+int32_t Hook_AInputQueue_getEvent(AInputQueue* queue, AInputEvent** outEvent) {
+int32_t res = Orig_AInputQueue_getEvent(queue, outEvent);
+if (res >= 0 && outEvent && *outEvent && g_ImGuiInitialized) {
+ImGui_ImplAndroid_HandleInputEvent(*outEvent);
+}
+return res;
+}
+EGLBoolean Hook_eglSwapBuffers(EGLDisplay dpy, EGLSurface surface) {
+EGLint width = 0, height = 0;
+eglQuerySurface(dpy, surface, EGL_WIDTH, &width);
+eglQuerySurface(dpy, surface, EGL_HEIGHT, &height);
+if (!g_ImGuiInitialized && width > 0 && height > 0) {
+IMGUI_CHECKVERSION();
+ImGui::CreateContext();
+ImGuiIO& io = ImGui::GetIO();
+io.IniFilename = nullptr;
+io.DisplaySize = ImVec2((float)width, (float)height);
+ImGui::StyleColorsDark();
+ImGui::GetStyle().ScaleAllSizes(2.5f);
+io.FontGlobalScale = 2.2f;
+ImGui_ImplOpenGL3_Init("#version 300 es");
+g_ImGuiInitialized = true;
+}
+if (g_ImGuiInitialized) {
+ImGuiIO& io = ImGui::GetIO();
+io.DisplaySize = ImVec2((float)width, (float)height);
+ImGui_ImplOpenGL3_NewFrame();
+ImGui::NewFrame();
+ImGui::SetNextWindowPos(ImVec2(40, 40), ImGuiCond_FirstUseEver);
+ImGui::Begin("BANANA ASSIST", nullptr, ImGuiWindowFlags_AlwaysAutoResize);
+ImGui::Checkbox("Auto-Dodge (Вкл/Выкл)", &g_Cfg.enabled);
+if (ImGui::CollapsingHeader("Настройки уклонения", ImGuiTreeNodeFlags_DefaultOpen)) {
+ImGui::Checkbox("Уклоняться от пуль", &g_Cfg.dodgeProjectiles);
+ImGui::Checkbox("Уклоняться от зон (Барли/Спайк)", &g_Cfg.dodgeAreaEffects);
+ImGui::SliderFloat("Запас отступа", &g_Cfg.safetyMargin, 10.0f, 120.0f, "%.0f");
+ImGui::SliderFloat("Дистанция реакции", &g_Cfg.reactionRadius, 400.0f, 1500.0f, "%.0f");
+}
+ImGui::End();
+ImGui::Render();
+ImGui_ImplOpenGL3_RenderDrawData(ImGui::GetDrawData());
+}
+return Orig_eglSwapBuffers(dpy, surface);
+}
+// =========================================================================
+// ТОЧКА ВХОДА БИБЛИОТЕКИ (ЗАПУСК ПОТОКА ИНИЦИАЛИЗАЦИИ)
+// =========================================================================
+uintptr_t FindLibraryBase(const char* libName) {
+FILE* fp = fopen("/proc/self/maps", "r");
+if (!fp) return 0;
+char line[512];
+uintptr_t base = 0;
+while (fgets(line, sizeof(line), fp)) {
+if (strstr(line, libName)) {
+base = strtoull(line, nullptr, 16);
+break;
+}
+}
 fclose(fp);
 return base;
 }
 void* InitModThread(void*) {
-// Ждём загрузки libg.so в память
 while ((g_LibGBase = FindLibraryBase("libg.so")) == 0) {
 usleep(100000);
 }
-sleep(1); // Даём движку завершить базовую инициализацию
+sleep(1);
 // 1. Хук игрового ввода джойстика
 void* targetInput = reinterpret_cast<void*>(g_LibGBase + BananaOffsets::ClientInputManagerUpdate);
-DobbyHook(targetInput, reinterpret_cast<void*>(Hook_ClientInputUpdate), reinterpret_cast<void**>(&Orig_ClientInputUpdate));
+A64HookFunction(targetInput, reinterpret_cast<void*>(Hook_ClientInputUpdate), reinterpret_cast<void**>(&Orig_ClientInputUpdate));
 // 2. Хук OpenGL eglSwapBuffers для отрисовки меню ImGui
 void* eglHandle = dlopen("libEGL.so", RTLD_NOW);
 if (eglHandle) {
 void* swapFn = dlsym(eglHandle, "eglSwapBuffers");
 if (swapFn) {
-DobbyHook(swapFn, reinterpret_cast<void*>(Hook_eglSwapBuffers), reinterpret_cast<void**>(&Orig_eglSwapBuffers));
+A64HookFunction(swapFn, reinterpret_cast<void*>(Hook_eglSwapBuffers), reinterpret_cast<void**>(&Orig_eglSwapBuffers));
 }
 }
 // 3. Хук сенсорного ввода Android для нажатий в меню
@@ -211,7 +284,7 @@ void* androidHandle = dlopen("libandroid.so", RTLD_NOW);
 if (androidHandle) {
 void* inputFn = dlsym(androidHandle, "AInputQueue_getEvent");
 if (inputFn) {
-DobbyHook(inputFn, reinterpret_cast<void*>(Hook_AInputQueue_getEvent), reinterpret_cast<void**>(&Orig_AInputQueue_getEvent));
+A64HookFunction(inputFn, reinterpret_cast<void*>(Hook_AInputQueue_getEvent), reinterpret_cast<void**>(&Orig_AInputQueue_getEvent));
 }
 }
 return nullptr;
