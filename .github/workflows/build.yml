@@ -9,12 +9,12 @@ jobs:
       - name: Checkout code
         uses: actions/checkout@v4
 
-      - name: Download ImGui and Dobby
+      - name: Download ImGui and And64InlineHook
         run: |
           mkdir -p libs
           GH="https://github.com"
           git clone --depth 1 --branch v1.90.4 "${GH}/ocornut/imgui.git" libs/imgui
-          git clone --depth 1 "${GH}/jmpews/Dobby.git" libs/dobby
+          git clone --depth 1 "${GH}/Rprop/And64InlineHook.git" libs/And64InlineHook
 
       - name: Configure and Build with Android NDK
         run: |
@@ -30,3 +30,4 @@ jobs:
         with:
           name: libassist-arm64
           path: build/libassist.so
+concurrency: 
