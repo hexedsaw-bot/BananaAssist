@@ -9,6 +9,13 @@ jobs:
       - name: Checkout code
         uses: actions/checkout@v4
 
+      - name: Download ImGui and Dobby
+        run: |
+          mkdir -p libs
+          GH="https://github.com"
+          git clone --depth 1 --branch v1.90.4 "${GH}/ocornut/imgui.git" libs/imgui
+          git clone --depth 1 "${GH}/jmpews/Dobby.git" libs/dobby
+
       - name: Configure and Build with Android NDK
         run: |
           cmake -B build \
