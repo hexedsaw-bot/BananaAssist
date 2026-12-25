@@ -6,25 +6,21 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
 include(FetchContent)
 
-# 1. Загрузка Dear ImGui (меню поверх игры)
+# 1. Скачивание Dear ImGui (архивом)
 FetchContent_Declare(
     imgui
-    GIT_REPOSITORY https://github.com
-    GIT_TAG        v1.90.4
-    GIT_SHALLOW    TRUE
+    URL https://github.com
 )
 FetchContent_MakeAvailable(imgui)
 
-# 2. Загрузка Dobby (перехват функций в libg.so и OpenGL)
+# 2. Скачивание Dobby (архивом)
 set(DOBBY_GENERATE_SHARED OFF CACHE BOOL "" FORCE)
 set(DOBBY_BUILD_EXAMPLE OFF CACHE BOOL "" FORCE)
 set(DOBBY_BUILD_TEST OFF CACHE BOOL "" FORCE)
 
 FetchContent_Declare(
     dobby
-    GIT_REPOSITORY https://github.com
-    GIT_TAG        master
-    GIT_SHALLOW    TRUE
+    URL https://github.com
 )
 FetchContent_MakeAvailable(dobby)
 
