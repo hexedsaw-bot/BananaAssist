@@ -5,16 +5,11 @@ set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
 set(IMGUI_DIR ${CMAKE_CURRENT_SOURCE_DIR}/libs/imgui)
-set(DOBBY_DIR ${CMAKE_CURRENT_SOURCE_DIR}/libs/dobby)
-
-set(DOBBY_GENERATE_SHARED OFF CACHE BOOL "" FORCE)
-set(DOBBY_BUILD_EXAMPLE OFF CACHE BOOL "" FORCE)
-set(DOBBY_BUILD_TEST OFF CACHE BOOL "" FORCE)
-set(DOBBY_BUILD_CLOSURE_TRAMPOLINE OFF CACHE BOOL "" FORCE)
-add_subdirectory(${DOBBY_DIR} dobby_build)
+set(HOOK_DIR ${CMAKE_CURRENT_SOURCE_DIR}/libs/And64InlineHook)
 
 add_library(assist SHARED
     ModMain.cpp
+    ${HOOK_DIR}/And64InlineHook.cpp
     ${IMGUI_DIR}/imgui.cpp
     ${IMGUI_DIR}/imgui_draw.cpp
     ${IMGUI_DIR}/imgui_tables.cpp
@@ -27,7 +22,7 @@ target_include_directories(assist PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}
     ${IMGUI_DIR}
     ${IMGUI_DIR}/backends
-    ${DOBBY_DIR}/include
+    ${HOOK_DIR}
 )
 
 target_compile_definitions(assist PRIVATE
@@ -35,7 +30,6 @@ target_compile_definitions(assist PRIVATE
 )
 
 target_link_libraries(assist PRIVATE
-    dobby
     EGL
     GLESv3
     android
