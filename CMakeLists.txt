@@ -4,42 +4,30 @@ project(BananaAssist LANGUAGES C CXX)
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
-include(FetchContent)
+# Подключаем локальные папки libs/imgui и libs/dobby
+set(IMGUI_DIR ${CMAKE_CURRENT_SOURCE_DIR}/libs/imgui)
+set(DOBBY_DIR ${CMAKE_CURRENT_SOURCE_DIR}/libs/dobby)
 
-# 1. Скачивание Dear ImGui (архивом)
-FetchContent_Declare(
-    imgui
-    URL https://github.com
-)
-FetchContent_MakeAvailable(imgui)
-
-# 2. Скачивание Dobby (архивом)
 set(DOBBY_GENERATE_SHARED OFF CACHE BOOL "" FORCE)
 set(DOBBY_BUILD_EXAMPLE OFF CACHE BOOL "" FORCE)
 set(DOBBY_BUILD_TEST OFF CACHE BOOL "" FORCE)
+add_subdirectory(${DOBBY_DIR} dobby_build)
 
-FetchContent_Declare(
-    dobby
-    URL https://github.com
-)
-FetchContent_MakeAvailable(dobby)
-
-# 3. Сборка нашей библиотеки libassist.so
 add_library(assist SHARED
     ModMain.cpp
-    ${imgui_SOURCE_DIR}/imgui.cpp
-    ${imgui_SOURCE_DIR}/imgui_draw.cpp
-    ${imgui_SOURCE_DIR}/imgui_tables.cpp
-    ${imgui_SOURCE_DIR}/imgui_widgets.cpp
-    ${imgui_SOURCE_DIR}/backends/imgui_impl_android.cpp
-    ${imgui_SOURCE_DIR}/backends/imgui_impl_opengl3.cpp
+    ${IMGUI_DIR}/imgui.cpp
+    ${IMGUI_DIR}/imgui_draw.cpp
+    ${IMGUI_DIR}/imgui_tables.cpp
+    ${IMGUI_DIR}/imgui_widgets.cpp
+    ${IMGUI_DIR}/backends/imgui_impl_android.cpp
+    ${IMGUI_DIR}/backends/imgui_impl_opengl3.cpp
 )
 
 target_include_directories(assist PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}
-    ${imgui_SOURCE_DIR}
-    ${imgui_SOURCE_DIR}/backends
-    ${dobby_SOURCE_DIR}/include
+    ${IMGUI_DIR}
+    ${IMGUI_DIR}/backends
+    ${DOBBY_DIR}/include
 )
 
 target_compile_definitions(assist PRIVATE
